@@ -41,6 +41,7 @@
     toastTimer = setTimeout(() => ($("toast").textContent = ""), 2700);
   }
   function modal(title, html) {
+    hidePreview();
     $("modalHeading").textContent = title;
     $("content").innerHTML = html;
     if (!$("modal").open) $("modal").showModal();
@@ -197,7 +198,258 @@
     const lines = [first || pos[t.pos] || t.pos, second].filter(Boolean);
     return lines.map((x) => escape(cap(x))).join("<br>");
   }
-  function options(t, choices) {
+  // A transient preview leaves the pinned selection and parallel text untouched.
+  const preview = $("wordPreview");
+  let previewOwner, hideTimer;
+  function hidePreview() {
+    clearTimeout(hideTimer);
+    preview.hidden = true;
+    previewOwner?.removeAttribute("aria-describedby");
+    previewOwner = null;
+  }
+  function delayHide() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hidePreview, 140);
+  }
+  function showPreview(word, t) {
+    hidePreview();
+    const head = s.tokens.find((w) => w.id === t.head);
+    const relation =
+      escape(rel[t.rel] || t.rel) +
+      (head ? ' → <span lang="grc">' + escape(head.form) + "</span> (" + head.posn + ")" : "");
+    preview.innerHTML =
+      '<div class="previewTitle"><span>Lemma</span> <b lang="grc">' +
+      escape(t.lemma || "—") +
+      "</b></div>" +
+      '<div class="previewGloss">' +
+      escape(t.gloss || "No dictionary entry") +
+      "</div>" +
+      "<small>Gloss · Perseus / Logeion</small>" +
+      '<div class="previewParse">' +
+      morphology(t).replace("<br>", " · ") +
+      "</div>" +
+      "<div>" +
+      relation +
+      " <code>" +
+      escape(t.rel) +
+      "</code></div>" +
+      "<small>Automatic parse · Stanza</small>";
+    previewOwner = word;
+    word.setAttribute("aria-describedby", "wordPreview");
+    preview.hidden = false;
+    preview.scrollTop = 0;
+    const rect = word.getBoundingClientRect();
+    const gap = 9;
+    const left = Math.max(
+      gap,
+      Math.min(
+        innerWidth - preview.offsetWidth - gap,
+        rect.left + (rect.width - preview.offsetWidth) / 2,
+      ),
+    );
+    const top = rect.top - preview.offsetHeight - gap;
+    const below = rect.bottom + gap;
+    preview.style.left = left + "px";
+    preview.style.top =
+      Math.max(gap, top >= gap || below + preview.offsetHeight > innerHeight - gap ? top : below) +
+      "px";
+  }
+  function bindPreview(word, t) {
+    word.onpointerenter = (e) => {
+      if (e.pointerType === "mouse" || e.pointerType === "pen") showPreview(word, t);
+    };
+    word.onpointerleave = () => {
+      if (previewOwner === word) delayHide();
+    };
+    word.onfocus = () => {
+      if (word.matches(":focus-visible")) showPreview(word, t);
+    };
+    word.onblur = () => {
+      if (previewOwner === word) hidePreview();
+    };
+  }
+  preview.onpointerenter = () => clearTimeout(hideTimer);
+  preview.onpointerleave = delayHide;
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      if (e.target !== preview) hidePreview();
+    },
+    true,
+  );
+  window.addEventListener("resize", hidePreview);
+
+  // Governor IDs are absolute TF slots. Labels show positions within the sentence.
+  let treeMode = true;
+  function dependencyRows(tokens, t) {
+    const byId = new Map(tokens.map((w) => [w.id, w]));
+    const children = new Map();
+    for (const w of tokens) {
+      if (!children.has(w.head)) children.set(w.head, []);
+      children.get(w.head).push(w);
+    }
+    function row(w) {
+      const head = byId.get(w.head);
+      const role = escape(rel[w.rel] || w.rel);
+      const form = '<span lang="grc">' + escape(w.form) + "</span>";
+      const label = greek.test(w.form)
+        ? '<button data-word="' +
+          w.id +
+          '" aria-label="Inspect ' +
+          escape(w.form) +
+          " · token " +
+          w.posn +
+          '">' +
+          form +
+          "</button>"
+        : form;
+      const link = head
+        ? '<span class="depHead">→ <span lang="grc">' +
+          escape(head.form) +
+          "</span> <small>" +
+          head.posn +
+          "</small></span>"
+        : '<span class="depHead">Root</span>';
+      return (
+        '<div class="depRow" data-slot="' +
+        w.id +
+        '" data-head="' +
+        w.head +
+        '"' +
+        (w.id === t.id ? ' aria-current="true"' : "") +
+        ">" +
+        '<span class="depNum">' +
+        w.posn +
+        '</span><span class="depWord">' +
+        label +
+        " <small>" +
+        escape(w.pos) +
+        "</small></span>" +
+        '<span class="depRel"><code>' +
+        escape(w.rel) +
+        "</code> " +
+        role +
+        "</span>" +
+        link +
+        "</div>"
+      );
+    }
+    function branch(w) {
+      const kids = children.get(w.id);
+      return "<li>" + row(w) + (kids ? "<ul>" + kids.map(branch).join("") + "</ul>" : "") + "</li>";
+    }
+    return treeMode
+      ? '<ul class="branches">' + children.get(0).map(branch).join("") + "</ul>"
+      : tokens.map(row).join("");
+  }
+
+  function buildParses(t) {
+    const sentences = new Map();
+    for (const w of s.tokens) {
+      if (!sentences.has(w.sent)) sentences.set(w.sent, []);
+      sentences.get(w.sent).push(w);
+    }
+    $("parses").innerHTML =
+      '<div class="parseTools"><h4>Sentence dependencies</h4><div class="switch" role="group" aria-label="Dependency order">' +
+      '<button id="treeMode">Tree</button><button id="textMode">Word order</button></div></div>' +
+      '<p class="parseHelp">Automatic · Stanza. Numbers show token positions. Each arrow points to the head.</p>' +
+      Array.from(sentences, ([num, words]) => {
+        const text = words
+          .map((w) => w.form + w.after)
+          .join("")
+          .trim();
+        const excerpt = text.length > 62 ? text.slice(0, 62) + "…" : text;
+        return (
+          '<details class="sentence" data-sentence="' +
+          num +
+          '"' +
+          (num === t.sent ? " open" : "") +
+          ">" +
+          "<summary><strong>Sentence " +
+          num +
+          '</strong> <span lang="grc">' +
+          escape(excerpt) +
+          "</span> <small>" +
+          words.length +
+          " tokens</small></summary>" +
+          '<div class="depList" tabindex="0" role="region" aria-label="Dependencies of sentence ' +
+          num +
+          '"></div></details>'
+        );
+      }).join("");
+    function draw(details) {
+      const frame = details.querySelector(".depList");
+      const tokens = sentences.get(Number(details.dataset.sentence));
+      const warning = tokens.some((w) => greek.test(w.form))
+        ? ""
+        : '<p class="note">This automatic segment contains no Greek words. Check the sentence boundary against the source.</p>';
+      frame.innerHTML = warning + dependencyRows(tokens, t);
+      for (const button of frame.querySelectorAll("button[data-word]")) {
+        bindPreview(
+          button,
+          tokens.find((w) => w.id === Number(button.dataset.word)),
+        );
+      }
+      const active = frame.querySelector('[aria-current="true"]');
+      // Nested tree nodes have different offset parents. Measure within the scroll area.
+      frame.scrollTop = 0;
+      frame.scrollLeft = 0;
+      if (active) {
+        const row = active.getBoundingClientRect(),
+          box = frame.getBoundingClientRect();
+        frame.scrollTop = row.top - box.top - (frame.clientHeight - row.height) / 2;
+        frame.scrollLeft = Math.max(0, row.right - box.right + 8);
+      }
+    }
+    const groups = $("parses").querySelectorAll(".sentence");
+    function order(tree) {
+      treeMode = tree;
+      $("treeMode").setAttribute("aria-pressed", String(tree));
+      $("textMode").setAttribute("aria-pressed", String(!tree));
+      for (const d of groups) {
+        if (d.open) draw(d);
+        else d.querySelector(".depList").replaceChildren();
+      }
+    }
+    for (const d of groups)
+      d.ontoggle = () => {
+        if (d.open && !d.querySelector(".depRow")) draw(d);
+      };
+    $("treeMode").onclick = () => order(true);
+    $("textMode").onclick = () => order(false);
+    $("parses").onclick = (e) => {
+      const button = e.target.closest("[data-word]");
+      if (!button) return;
+      const next = s.tokens.find((w) => w.id === Number(button.dataset.word));
+      inspect(next, true);
+      showDetails(next, "parse");
+      const current = $("parses").querySelector('[aria-current="true"] button');
+      current?.focus({ preventScroll: true });
+    };
+    order(treeMode);
+  }
+
+  function showDetails(t, mode) {
+    hidePreview();
+    const study = $("study"),
+      extra = $("extra");
+    const open = $(mode).getAttribute("aria-expanded") !== "true";
+    for (const id of ["more", "parse"])
+      $(id).setAttribute("aria-expanded", String(open && mode === id));
+    extra.hidden = !open;
+    if (!open) {
+      extra.replaceChildren();
+      return;
+    }
+    // A long parse uses ordinary page scrolling, even on a phone.
+    study.classList.remove("dock");
+    study.scrollTop = 0;
+    extra.innerHTML = options(t, analyses[t.form] || [], mode === "more");
+    buildParses(t);
+    $(mode).scrollIntoView({ block: "start" });
+  }
+
+  function options(t, choices, includeAlternatives) {
     const describe = (x) =>
       []
         .concat(x)
@@ -236,9 +488,11 @@
         ? '<p class="note"><b>Reading note.</b> In <span lang="grc">τὰ νομισθέντα</span>, the Greek uses a passive participle. Yonge gives the lawgivers an active role in “what they considered”. Compare the article <span lang="grc">τὰ</span> with the number and gender of the possible readings below.</p>'
         : "";
     return (
-      note +
-      "<p>Automatic form analyses from Morpheus via Morphkit. A row can include several cases or genders. Context may rule out some readings.</p>" +
-      (list || "<p>No candidate analysis is available for this form.</p>") +
+      (includeAlternatives
+        ? note +
+          "<p>Automatic form analyses from Morpheus via Morphkit. A row can include several cases or genders. Context may rule out some readings.</p>" +
+          (list || "<p>No candidate analysis is available for this form.</p>")
+        : "") +
       "<h3>Stanza output</h3><code>" +
       escape([t.lemma, t.pos, t.tag, t.feats, t.rel].filter(Boolean).join(" · ")) +
       "</code>" +
@@ -250,14 +504,16 @@
       t.id +
       " · governor " +
       (t.head ? "slot " + t.head : "root") +
-      "</p>"
+      '</p><div id="parses"></div>'
     );
   }
   function reset() {
+    hidePreview();
     $("greek").querySelector("[aria-pressed=true]")?.setAttribute("aria-pressed", "false");
     $("translation").classList.remove("active");
     $("study").classList.remove("dock");
     $("study").hidden = true;
+    $("analysis").replaceChildren();
     $("hint").hidden = false;
     selected = null;
   }
@@ -275,9 +531,7 @@
     const headText = head
       ? '<span class="label">Head</span>' +
         (greek.test(head.form)
-          ? '<button class="head" id="head" lang="grc" title="Inspect governor">' +
-            escape(head.form) +
-            "</button>"
+          ? '<button class="head" id="head" lang="grc">' + escape(head.form) + "</button>"
           : "<span>" + escape(head.form) + " (slot " + head.id + ")</span>")
       : "Sentence root";
     $("analysis").innerHTML =
@@ -307,22 +561,21 @@
       (choices.length ? "Possible analyses (" + choices.length + ")" : "Analysis details") +
       icon("down") +
       "</button>" +
+      '<button id="parse" aria-controls="extra" aria-expanded="false">' +
+      icon("nodes") +
+      "Sentence parse" +
+      icon("down") +
+      "</button>" +
       '<button class="auto" id="auto">' +
       icon("info") +
       'Automatic analysis · Stanza</button></div><div hidden id="extra"></div>';
-    if ($("head")) $("head").onclick = () => inspect(head);
+    if ($("head")) {
+      bindPreview($("head"), head);
+      $("head").onclick = () => inspect(head);
+    }
     $("auto").onclick = methods;
-    $("more").onclick = () => {
-      const open = $("extra").hidden;
-      $("extra").hidden = !open;
-      $("more").setAttribute("aria-expanded", String(open));
-      if (open) {
-        $("extra").innerHTML = options(t, choices);
-        $("more").scrollIntoView({ block: "nearest" });
-        if (!$("study").classList.contains("dock")) $("more").scrollIntoView({ block: "start" });
-        else $("study").scrollTop = $("more").offsetTop - 12;
-      }
-    };
+    $("more").onclick = () => showDetails(t, "more");
+    $("parse").onclick = () => showDetails(t, "parse");
     $("study").scrollTop = 0;
     if (!initial) {
       $("announce").textContent = t.form + " · " + t.lemma + " · " + (t.gloss || "");
@@ -343,6 +596,7 @@
     const origin = selected && $("w" + selected.id);
     reset();
     origin?.focus({ preventScroll: true });
+    hidePreview();
   }
   $("closeStudy").onclick = closeStudy;
   function showMark() {
@@ -377,6 +631,7 @@
         word.id = "w" + t.id;
         word.textContent = t.form;
         word.setAttribute("aria-pressed", "false");
+        bindPreview(word, t);
         word.onclick = () => inspect(t);
         $("greek").append(word);
       } else $("greek").append(t.form);
@@ -422,7 +677,9 @@
   window.addEventListener("hashchange", render);
   window.addEventListener("keydown", (e) => {
     if ($("modal").open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if (e.key === "Escape" && previewOwner) return hidePreview();
     if (e.key === "Escape" && selected) closeStudy();
+    if (e.target.closest?.(".depList") && ["ArrowLeft", "ArrowRight"].includes(e.key)) return;
     if (e.key === "ArrowLeft") move(-1);
     if (e.key === "ArrowRight") move(1);
   });
@@ -543,7 +800,7 @@
     modal(
       "How to read the analysis",
       "<p><b>Stanza</b> supplies one contextual prediction for the lemma, morphology and dependency. Its Ancient Greek Perseus model can make mistakes. Choose the underlined head to follow a dependency. A root has no head.</p>" +
-        "<p>The tense name comes from the Greek XPOS tag where available. Other features use Universal Dependencies. Open the analysis details to see both tag systems.</p>" +
+        "<p>The tense name comes from the Greek XPOS tag where available. Other features use Universal Dependencies. Open Sentence parse for the original tags and each dependency tree in this section. The selected word is highlighted. Word order lists the same tokens in sequence. Sentence boundaries are automatic and can split a quotation or citation.</p>" +
         "<p><b>Morpheus</b> supplies possible readings of an isolated form. Morphkit groups these into rows. They can differ from Stanza or include readings unsuited to this context.</p>" +
         "<p><b>Gloss</b> gives a short dictionary definition from Perseus and Logeion, looked up by lemma. The meaning in context can differ.</p>" +
         '<p>For example, in §1, compare the passive participle <span lang="grc">νομισθέντα</span> with Yonge’s active wording “what they considered”. The English shading covers the whole section.</p>',
