@@ -268,8 +268,6 @@
       if (previewOwner === word) hidePreview();
     };
   }
-  preview.onpointerenter = () => clearTimeout(hideTimer);
-  preview.onpointerleave = delayHide;
   document.addEventListener(
     "scroll",
     (e) => {

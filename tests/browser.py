@@ -40,6 +40,12 @@ def run():
         page.hover("#w30")
         preview = page.locator("#wordPreview")
         preview.wait_for(state="visible")
+        # A floating preview can overlap the text between pointer moves.
+        assert preview.evaluate("""tip => {
+            const box = tip.getBoundingClientRect();
+            const target = document.elementFromPoint(box.left + 12, box.top + 12);
+            return target && !tip.contains(target);
+        }""")
         assert "ἀλήθεια" in preview.inner_text()
         assert "truth" in preview.inner_text()
         assert "Accusative feminine singular" in preview.inner_text()

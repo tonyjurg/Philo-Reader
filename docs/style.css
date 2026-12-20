@@ -907,6 +907,8 @@ input {
 }
 
 #wordPreview {
+  /* Never intercept a word behind the preview, including after a section jump. */
+  pointer-events: none;
   position: fixed;
   z-index: 8;
   width: min(307px, calc(100vw - 18px));
