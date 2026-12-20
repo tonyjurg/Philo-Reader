@@ -1,3 +1,5 @@
+[![Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip) 
+
 # Philo of Alexandria · Bilingual reading desk
 
 Read *De opificio mundi* in Greek and English, section by section. Inspect a Greek word, compare possible analyses, follow a predicted dependency and copy the edition-specific citation. This release covers one treatise.
