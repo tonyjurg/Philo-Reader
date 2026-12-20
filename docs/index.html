@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>De opificio mundi · Philo of Alexandria</title>
+    <meta
+      name="description"
+      content="A parallel reader for Philo's De opificio mundi. Read Cohn's Greek alongside Yonge's English, inspect forms and cite numbered sections."
+    />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="data/opif.js"></script>
+    <script defer src="reader.js"></script>
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+      <symbol id="bookmark" viewBox="0 0 24 24">
+        <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z" />
+      </symbol>
+      <symbol id="book" viewBox="0 0 24 24">
+        <path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></symbol>
+      <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></symbol>
+      <symbol id="url" viewBox="0 0 24 24">
+        <path d="M9 15l6-6M11 6l2-2a5 5 0 0 1 7 7l-3 3m-4 4-2 2a5 5 0 0 1-7-7l3-3" />
+      </symbol>
+      <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+      <symbol id="info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v5m0-9v.4" />
+      </symbol>
+      <symbol id="dl" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+      <symbol id="list" viewBox="0 0 24 24">
+        <path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+      <symbol id="nodes" viewBox="0 0 24 24">
+        <path d="M6 8v8m12-8c0 6-12 3-12 8" />
+        <circle cx="6" cy="5" r="2.6" />
+        <circle cx="18" cy="5" r="2.6" />
+        <circle cx="6" cy="19" r="2.6" />
+      </symbol>
+    </svg>
+    <header class="wrap top">
+      <a class="brand" href="#opif-1"
+        ><img src="assets/mark.svg" width="36" height="36" alt="" />Philo of Alexandria</a
+      >
+      <nav aria-label="Reader tools">
+        <button id="saved" title="Bookmarks" aria-label="Bookmarks">
+          <svg><use href="#bookmark" /></svg><span>Bookmarks</span>
+        </button>
+        <button id="sources" title="Sources &amp; data" aria-label="Sources and data">
+          <svg><use href="#book" /></svg><span>Sources &amp; data</span>
+        </button>
+        <button id="settings" title="Reading settings" aria-label="Reading settings">
+          <b>Aa</b><svg class="tiny"><use href="#down" /></svg>
+        </button>
+      </nav>
+    </header>
+    <div class="hero">
+      <div class="wrap">
+        <h1>De opificio mundi</h1>
+        <p>On the Creation of the World</p>
+      </div>
+    </div>
+    <main class="wrap">
+      <nav class="bar" aria-label="Section navigation">
+        <button id="picker" class="outline" aria-haspopup="dialog">
+          <svg><use href="#list" /></svg><span id="secName">Section 1</span
+          ><svg class="tiny"><use href="#down" /></svg>
+        </button>
+        <span id="total">of 172</span>
+        <button
+          class="outline square"
+          id="prev"
+          title="Previous section (←)"
+          aria-label="Previous section"
+        >
+          <svg><use href="#left" /></svg>
+        </button>
+        <button class="outline square" id="next" title="Next section (→)" aria-label="Next section">
+          <svg><use href="#right" /></svg>
+        </button>
+        <div class="spacer"></div>
+        <button
+          id="quick"
+          title="Edition and passage identifiers"
+          aria-label="Edition and passage identifiers"
+        >
+          <span>Opif. · Cohn 1896 / Yonge 1854</span><svg><use href="#info" /></svg>
+        </button>
+        <div class="spacer"></div>
+        <button
+          id="save"
+          aria-pressed="false"
+          title="Bookmark this section"
+          aria-label="Bookmark this section"
+        >
+          <svg><use href="#bookmark" /></svg>
+        </button>
+        <button id="copy" aria-label="Copy section link" title="Copy section link">
+          <svg><use href="#url" /></svg><span>Copy link</span>
+        </button>
+      </nav>
+      <div id="warning" hidden></div>
+      <div class="panes">
+        <article>
+          <div class="caption">
+            <h2>Greek</h2>
+            <button class="edition" id="cohn">
+              Leopold Cohn, 1896 <svg><use href="#info" /></svg>
+            </button>
+          </div>
+          <div class="textBlock">
+            <span class="ref"></span>
+            <p id="greek" lang="grc"></p>
+          </div>
+        </article>
+        <article>
+          <div class="caption">
+            <h2>English</h2>
+            <button class="edition" id="yonge">
+              Charles Duke Yonge, 1854 <svg><use href="#info" /></svg>
+            </button>
+          </div>
+          <div class="textBlock" id="translation">
+            <span class="ref"></span>
+            <p id="english"></p>
+          </div>
+        </article>
+      </div>
+      <noscript>Enable JavaScript to read the bundled text.</noscript>
+      <aside id="study" hidden aria-label="Word analysis">
+        <button id="closeStudy" aria-label="Close word analysis" title="Close (Esc)">
+          <svg><use href="#x" /></svg>
+        </button>
+        <div id="analysis"></div>
+      </aside>
+      <p id="hint" hidden>Select any Greek word to inspect its form and syntax.</p>
+      <footer>
+        <button id="cite" title="Passage identifiers and citation">
+          <svg><use href="#book" /></svg><span></span>
+        </button>
+        <button id="alignment">
+          <svg><use href="#url" /></svg>Linked by section
+        </button>
+      </footer>
+    </main>
+    <dialog id="modal" aria-labelledby="modalHeading">
+      <div class="dialogHead">
+        <h2 id="modalHeading"></h2>
+        <button id="dismiss" aria-label="Close">
+          <svg><use href="#x" /></svg>
+        </button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <span id="announce" class="sr" aria-live="polite"></span>
+  </body>
+</html>
