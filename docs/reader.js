@@ -349,15 +349,18 @@
     $("save").setAttribute("aria-pressed", String(marks.has(s.ref)));
     $("save").title = marks.has(s.ref) ? "Remove bookmark" : "Bookmark this section";
   }
-  function render() {
+  function sectionNumber() {
     const match = location.hash.match(/^#opif-(\d+)$/);
     const num = match && Number(match[1]);
-    const valid = num >= 1 && num <= sections.length;
-    if (location.hash && !valid) {
+    return num >= 1 && num <= sections.length ? num : null;
+  }
+  function render() {
+    const num = sectionNumber();
+    if (location.hash && !num) {
       history.replaceState(null, "", "#opif-1");
       toast("Unknown section. Showing §1.");
     }
-    s = sections[valid ? num - 1 : 0];
+    s = sections[(num ?? 1) - 1];
     const n = Number(s.ref);
     reset();
     document.title = "De opificio mundi §" + n + " · Philo of Alexandria";
@@ -410,14 +413,18 @@
     if (location.hash === "#opif-" + n) render();
     else location.hash = "opif-" + n;
   }
-  $("prev").onclick = () => go(+s.ref - 1);
-  $("next").onclick = () => go(+s.ref + 1);
+  // The fragment changes before the hashchange event renders the new section.
+  function move(delta) {
+    go((sectionNumber() ?? 1) + delta);
+  }
+  $("prev").onclick = () => move(-1);
+  $("next").onclick = () => move(1);
   window.addEventListener("hashchange", render);
   window.addEventListener("keydown", (e) => {
     if ($("modal").open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     if (e.key === "Escape" && selected) closeStudy();
-    if (e.key === "ArrowLeft") go(+s.ref - 1);
-    if (e.key === "ArrowRight") go(+s.ref + 1);
+    if (e.key === "ArrowLeft") move(-1);
+    if (e.key === "ArrowRight") move(1);
   });
   $("picker").onclick = () => {
     modal(
